@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>机器资源监控系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .header {
+            background: white;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+        .header h1 {
+            color: #333;
+            font-size: 28px;
+            margin-bottom: 20px;
+        }
+        .controls {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            align-items: flex-end;
+        }
+        .control-group {
+            flex: 1;
+            min-width: 200px;
+        }
+        .control-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #666;
+            font-weight: 500;
+        }
+        .control-group select,
+        .control-group input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        .control-group select:focus,
+        .control-group input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .stat-card {
+            background: white;
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        .stat-card .label {
+            color: #999;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+        .stat-card .value {
+            font-size: 36px;
+            font-weight: 700;
+            color: #333;
+        }
+        .stat-card.cpu .value {
+            color: #667eea;
+        }
+        .stat-card.memory .value {
+            color: #764ba2;
+        }
+        .stat-card.count .value {
+            color: #10b981;
+        }
+        .charts {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 30px;
+        }
+        .chart-card {
+            background: white;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+        }
+        .chart-card h2 {
+            color: #333;
+            font-size: 20px;
+            margin-bottom: 20px;
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+        }
+        .no-data {
+            text-align: center;
+            color: #999;
+            padding: 60px;
+            font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 机器资源监控系统</h1>
+            <div class="controls">
+                <div class="control-group">
+                    <label>选择主机</label>
+                    <select id="hostname">
+                        <option value="">加载中...</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label>开始时间</label>
+                    <input type="datetime-local" id="start_time">
+                </div>
+                <div class="control-group">
+                    <label>结束时间</label>
+                    <input type="datetime-local" id="end_time">
+                </div>
+                <button class="btn" onclick="loadData()">查询</button>
+            </div>
+        </div>
+
+        <div class="stats">
+            <div class="stat-card cpu">
+                <div class="label">平均 CPU 使用率</div>
+                <div class="value" id="avg_cpu">0%</div>
+            </div>
+            <div class="stat-card memory">
+                <div class="label">平均内存使用率</div>
+                <div class="value" id="avg_memory">0%</div>
+            </div>
+            <div class="stat-card count">
+                <div class="label">数据点数</div>
+                <div class="value" id="count">0</div>
+            </div>
+        </div>
+
+        <div class="charts">
+            <div class="chart-card">
+                <h2>CPU 使用率趋势</h2>
+                <div class="chart-container">
+                    <canvas id="cpuChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-card">
+                <h2>内存使用率趋势</h2>
+                <div class="chart-container">
+                    <canvas id="memoryChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let cpuChart, memoryChart;
+
+        function initCharts() {
+            const cpuCtx = document.getElementById('cpuChart').getContext('2d');
+            const memoryCtx = document.getElementById('memoryChart').getContext('2d');
+
+            cpuChart = new Chart(cpuCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'CPU 使用率 (%)',
+                        data: [],
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 3,
+                        pointHoverRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: {
+                                callback: value => value + '%'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        }
+                    }
+                }
+            });
+
+            memoryChart = new Chart(memoryCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: '内存使用率 (%)',
+                        data: [],
+                        borderColor: '#764ba2',
+                        backgroundColor: 'rgba(118, 75, 162, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 3,
+                        pointHoverRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: {
+                                callback: value => value + '%'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        }
+                    }
+                }
+            });
+        }
+
+        async function loadHosts() {
+            try {
+                const res = await fetch('/api/hosts');
+                const hosts = await res.json();
+                const select = document.getElementById('hostname');
+                select.innerHTML = '';
+                if (hosts.length === 0) {
+                    select.innerHTML = '<option value="">暂无数据</option>';
+                    return;
+                }
+                hosts.forEach(host => {
+                    const option = document.createElement('option');
+                    option.value = host;
+                    option.textContent = host;
+                    select.appendChild(option);
+                });
+                if (hosts.length > 0) {
+                    setDefaultTimeRange();
+                    loadData();
+                }
+            } catch (e) {
+                console.error('加载主机列表失败:', e);
+            }
+        }
+
+        function setDefaultTimeRange() {
+            const now = new Date();
+            const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+            document.getElementById('start_time').value = formatDateTimeLocal(oneDayAgo);
+            document.getElementById('end_time').value = formatDateTimeLocal(now);
+        }
+
+        function formatDateTimeLocal(date) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            const hours = String(date.getHours()).padStart(2, '0');
+            const minutes = String(date.getMinutes()).padStart(2, '0');
+            return `${year}-${month}-${day}T${hours}:${minutes}`;
+        }
+
+        async function loadData() {
+            const hostname = document.getElementById('hostname').value;
+            const startTime = document.getElementById('start_time').value;
+            const endTime = document.getElementById('end_time').value;
+
+            if (!hostname) {
+                alert('请选择主机');
+                return;
+            }
+
+            let metricsUrl = `/api/metrics?hostname=${encodeURIComponent(hostname)}`;
+            let averageUrl = `/api/average?hostname=${encodeURIComponent(hostname)}`;
+
+            if (startTime) {
+                const startIso = new Date(startTime).toISOString();
+                metricsUrl += `&start_time=${encodeURIComponent(startIso)}`;
+                averageUrl += `&start_time=${encodeURIComponent(startIso)}`;
+            }
+            if (endTime) {
+                const endIso = new Date(endTime).toISOString();
+                metricsUrl += `&end_time=${encodeURIComponent(endIso)}`;
+                averageUrl += `&end_time=${encodeURIComponent(endIso)}`;
+            }
+
+            try {
+                const [metricsRes, averageRes] = await Promise.all([
+                    fetch(metricsUrl),
+                    fetch(averageUrl)
+                ]);
+
+                const metrics = await metricsRes.json();
+                const average = await averageRes.json();
+
+                updateStats(average);
+                updateCharts(metrics);
+            } catch (e) {
+                console.error('加载数据失败:', e);
+            }
+        }
+
+        function updateStats(data) {
+            document.getElementById('avg_cpu').textContent = data.avg_cpu + '%';
+            document.getElementById('avg_memory').textContent = data.avg_memory + '%';
+            document.getElementById('count').textContent = data.count;
+        }
+
+        function updateCharts(data) {
+            const labels = data.map(item => {
+                const date = new Date(item.timestamp);
+                return date.toLocaleString('zh-CN', {
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            });
+            const cpuData = data.map(item => item.cpu_usage);
+            const memoryData = data.map(item => item.memory_usage);
+
+            cpuChart.data.labels = labels;
+            cpuChart.data.datasets[0].data = cpuData;
+            cpuChart.update();
+
+            memoryChart.data.labels = labels;
+            memoryChart.data.datasets[0].data = memoryData;
+            memoryChart.update();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initCharts();
+            loadHosts();
+            setInterval(() => {
+                if (document.getElementById('hostname').value) {
+                    loadData();
+                }
+            }, 60000);
+        });
+    </script>
+</body>
+</html>
