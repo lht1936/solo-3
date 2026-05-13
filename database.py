@@ -27,7 +27,7 @@ def insert_metric(hostname, cpu_usage, memory_usage):
     cursor.execute('''
         INSERT INTO metrics (hostname, cpu_usage, memory_usage, timestamp)
         VALUES (?, ?, ?, ?)
-    ''', (hostname, cpu_usage, memory_usage, datetime.now().isoformat()))
+    ''', (hostname, cpu_usage, memory_usage, datetime.utcnow().isoformat() + 'Z'))
     conn.commit()
     conn.close()
 

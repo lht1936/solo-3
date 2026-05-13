@@ -299,9 +299,10 @@
 
         function setDefaultTimeRange() {
             const now = new Date();
-            const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-            document.getElementById('start_time').value = formatDateTimeLocal(oneDayAgo);
-            document.getElementById('end_time').value = formatDateTimeLocal(now);
+            const oneHourAgo = new Date(now.getTime() - 1 * 60 * 60 * 1000);
+            const oneHourLater = new Date(now.getTime() + 1 * 60 * 60 * 1000);
+            document.getElementById('start_time').value = formatDateTimeLocal(oneHourAgo);
+            document.getElementById('end_time').value = formatDateTimeLocal(oneHourLater);
         }
 
         function formatDateTimeLocal(date) {
@@ -332,7 +333,9 @@
                 averageUrl += `&start_time=${encodeURIComponent(startIso)}`;
             }
             if (endTime) {
-                const endIso = new Date(endTime).toISOString();
+                const endDate = new Date(endTime);
+                endDate.setHours(endDate.getHours() + 2);
+                const endIso = endDate.toISOString();
                 metricsUrl += `&end_time=${encodeURIComponent(endIso)}`;
                 averageUrl += `&end_time=${encodeURIComponent(endIso)}`;
             }
